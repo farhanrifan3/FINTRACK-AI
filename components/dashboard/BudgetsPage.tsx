@@ -35,6 +35,13 @@ export default function BudgetsPage() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
 
+  const selectable = categories.filter(
+    (category) =>
+      !budgets.some(
+        (budget) => budget.category_id === category.id && budget.id !== editingId,
+      ),
+  );
+
   const openForm = (budget?: Budget) => {
     if (budget) {
       setEditingId(budget.id);
@@ -60,7 +67,10 @@ export default function BudgetsPage() {
     setSaving(true);
 
     const saved = editingId
-      ? await updateBudget(editingId, { limit: Math.round(amount) })
+      ? await updateBudget(editingId, {
+          category_id: categoryId,
+          limit: Math.round(amount),
+        })
       : await addBudget({ category_id: categoryId, limit: Math.round(amount), period });
 
     setSaving(false);
@@ -201,14 +211,8 @@ export default function BudgetsPage() {
               <select
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
-                disabled={!!editingId}
               >
-                {editingId && (
-                  <option value={categoryId}>
-                    {budgets.find((b) => b.id === editingId)?.name || "Kategori"}
-                  </option>
-                )}
-                {!editingId && available.map((category) => (
+                {selectable.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
                   </option>

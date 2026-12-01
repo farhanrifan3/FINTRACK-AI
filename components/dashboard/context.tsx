@@ -66,7 +66,10 @@ type DashboardContextValue = {
   addWallet: (input: WalletInput) => Promise<boolean>;
   updateWallet: (id: string, input: WalletInput) => Promise<boolean>;
   addBudget: (input: BudgetInput) => Promise<boolean>;
-  updateBudget: (id: string, input: { limit: number }) => Promise<boolean>;
+  updateBudget: (
+    id: string,
+    input: { category_id?: string; limit: number },
+  ) => Promise<boolean>;
   deleteBudget: (id: string) => Promise<void>;
   updateProfile: (input: {
     full_name: string;
@@ -394,11 +397,37 @@ export function DashboardProvider({
   );
 
   const updateBudget = useCallback(
-    async (id: string, input: { limit: number }) => {
+    async (id: string, input: { category_id?: string; limit: number }) => {
+      const target = budgets.find((budget) => budget.id === id);
+      if (!target) {
+        notify("error", "Anggaran tidak ditemukan.");
+        return false;
+      }
+      const category = categories.find(
+        (item) => item.id === (input.category_id ?? target.category_id),
+      );
+      if (!category) {
+        notify("error", "Pilih kategori anggaran terlebih dahulu.");
+        return false;
+      }
+      const duplicate = budgets.some(
+        (budget) =>
+          budget.id !== id &&
+          budget.category_id === category.id &&
+          budget.period === target.period,
+      );
+      if (duplicate) {
+        notify("error", `Anggaran ${category.name} untuk periode ini sudah ada.`);
+        return false;
+      }
+
       setBusy({ key: "budget", label: "Memperbarui anggaran..." });
       const { error } = await supabase
         .from("budgets")
-        .update({ limit_amount: Math.round(input.limit) })
+        .update({
+          category_id: category.id,
+          limit_amount: Math.round(input.limit),
+        })
         .eq("id", id);
       setBusy(null);
       if (error) {
@@ -406,12 +435,26 @@ export function DashboardProvider({
         return false;
       }
       setBudgets((current) =>
-        current.map((b) => (b.id === id ? { ...b, limit: Math.round(input.limit) } : b)),
+        current.map((b) =>
+          b.id === id
+            ? {
+                ...b,
+                category_id: category.id,
+                name: category.name,
+                color: category.color,
+                limit: Math.round(input.limit),
+                used: budgetUsage(
+                  { category_id: category.id, period: b.period },
+                  transactions,
+                ),
+              }
+            : b,
+        ),
       );
       notify("success", "Anggaran diperbarui.");
       return true;
     },
-    [notify, supabase],
+    [budgets, categories, notify, supabase, transactions],
   );
 
   const deleteBudget = useCallback(
