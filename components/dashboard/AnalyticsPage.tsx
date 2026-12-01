@@ -30,20 +30,22 @@ import { EmptyState, PeriodTabs, StatCard, money } from "./common";
 import {
   categoryBreakdown,
   dailySeries,
-  filterPeriod,
   filterRange,
   formatPercent,
   monthLabel,
   monthlySeries,
+  parseDate,
   percentChange,
   periodRange,
   previousPeriodRange,
+  previousRange,
   topTitles,
   totals,
   type AnalyticsPeriod,
+  type DateRange,
 } from "@/lib/dashboard";
 import { downloadCsv, transactionsToCsv } from "@/lib/csv";
-import { todayISO } from "@/lib/format";
+import { formatDate, todayISO } from "@/lib/format";
 
 const TABS = ["Ringkasan", "Arus kas", "Kategori", "Barang", "Perbandingan"] as const;
 type Tab = (typeof TABS)[number];
@@ -56,26 +58,66 @@ export default function AnalyticsPage({
   const { transactions, categories } = useDashboard();
   const [period, setPeriod] = useState<AnalyticsPeriod>("Bulanan");
   const [tab, setTab] = useState<Tab>("Ringkasan");
+  const [range, setRange] = useState<DateRange>(() => periodRange("Bulanan"));
 
-  const filtered = useMemo(() => filterPeriod(transactions, period), [period, transactions]);
+  const presetRange = useMemo(() => periodRange(period), [period]);
+  const isPreset =
+    range.start === presetRange.start && range.end === presetRange.end;
+
+  const changePeriod = (value: AnalyticsPeriod) => {
+    setPeriod(value);
+    setRange(periodRange(value));
+  };
+
+  const changeStart = (value: string) => {
+    if (!value) return;
+    setRange((prev) => ({
+      start: value,
+      end: value > prev.end ? value : prev.end,
+    }));
+  };
+
+  const changeEnd = (value: string) => {
+    if (!value) return;
+    setRange((prev) => ({
+      start: value < prev.start ? value : prev.start,
+      end: value,
+    }));
+  };
+
+  const filtered = useMemo(() => filterRange(transactions, range), [range, transactions]);
+
+  const previousWindow = useMemo(
+    () => (isPreset ? previousPeriodRange(period) : previousRange(range)),
+    [isPreset, period, range],
+  );
+
   const current = useMemo(() => totals(filtered), [filtered]);
   const previous = useMemo(
-    () => totals(filterRange(transactions, previousPeriodRange(period))),
-    [period, transactions],
+    () => totals(filterRange(transactions, previousWindow)),
+    [previousWindow, transactions],
   );
   const breakdown = useMemo(
     () => categoryBreakdown(filtered, categories),
     [categories, filtered],
   );
-  const trend = useMemo(() => monthlySeries(transactions, 6), [transactions]);
-  const daily = useMemo(() => dailySeries(transactions, 7), [transactions]);
+  const chartReference = useMemo(() => {
+    const today = todayISO();
+    return parseDate(range.end > today ? today : range.end);
+  }, [range.end]);
+  const trend = useMemo(
+    () => monthlySeries(transactions, 6, chartReference),
+    [chartReference, transactions],
+  );
+  const daily = useMemo(
+    () => dailySeries(transactions, 7, chartReference),
+    [chartReference, transactions],
+  );
   const top = useMemo(() => topTitles(filtered, 5), [filtered]);
-
-  const range = periodRange(period);
   const days = Math.max(
     1,
     Math.round(
-      (Date.parse(range.end) - Date.parse(range.start)) / 86400000,
+      (parseDate(range.end).getTime() - parseDate(range.start).getTime()) / 86400000,
     ) + 1,
   );
   const averageDaily = current.expense / days;
@@ -87,24 +129,24 @@ export default function AnalyticsPage({
 
   const incomeChange = percentChange(current.income, previous.income);
   const expenseChange = percentChange(current.expense, previous.expense);
+  const previousDays = Math.max(
+    1,
+    Math.round(
+      (parseDate(previousWindow.end).getTime() -
+        parseDate(previousWindow.start).getTime()) /
+        86400000,
+    ) + 1,
+  );
   const averageChange = percentChange(
     averageDaily,
-    previous.expense /
-      Math.max(
-        1,
-        Math.round(
-          (Date.parse(previousPeriodRange(period).end) -
-            Date.parse(previousPeriodRange(period).start)) /
-            86400000,
-        ) + 1,
-      ),
+    previous.expense / previousDays,
   );
   const savingsPrevious =
     previous.income > 0 ? (previous.net / previous.income) * 100 : 0;
 
   const exportCsv = () => {
     downloadCsv(
-      `fintrack-analitik-${period.toLowerCase()}-${todayISO()}.csv`,
+      `fintrack-analitik-${range.start}-${range.end}.csv`,
       transactionsToCsv(filtered),
     );
   };
@@ -123,10 +165,35 @@ export default function AnalyticsPage({
       </div>
 
       <div className="analytics-controls">
-        <PeriodTabs period={period} setPeriod={(value) => setPeriod(value as AnalyticsPeriod)} />
-        <span className="subtle-chip">
-          <CalendarDays size={13} /> {range.start} — {range.end}
-        </span>
+        <PeriodTabs
+          period={period}
+          setPeriod={(value) => changePeriod(value as AnalyticsPeriod)}
+        />
+        <div className="custom-date-inputs">
+          <CalendarDays size={14} />
+          <input
+            type="date"
+            aria-label="Tanggal mulai"
+            value={range.start}
+            onChange={(event) => changeStart(event.target.value)}
+          />
+          <span>—</span>
+          <input
+            type="date"
+            aria-label="Tanggal akhir"
+            value={range.end}
+            onChange={(event) => changeEnd(event.target.value)}
+          />
+          {!isPreset && (
+            <button
+              type="button"
+              className="date-reset"
+              onClick={() => setRange(presetRange)}
+            >
+              Reset
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="analytics-tabs">
@@ -329,7 +396,9 @@ export default function AnalyticsPage({
                 <div className="panel-heading">
                   <div>
                     <h2>Distribusi kategori</h2>
-                    <p>{monthLabel(todayISO().slice(0, 7))} · {period}</p>
+                    <p>
+                      {formatDate(range.start)} — {formatDate(range.end)} · {period}
+                    </p>
                   </div>
                 </div>
                 <ResponsiveContainer width="100%" height={280}>

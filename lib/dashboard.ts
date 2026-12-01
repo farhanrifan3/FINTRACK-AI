@@ -17,6 +17,12 @@ const isoLocal = (date: Date) => {
   return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
 };
 
+export const parseDate = (value: string) => {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return new Date();
+  return new Date(year, month - 1, day);
+};
+
 const shiftDays = (date: Date, days: number) => {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
@@ -93,6 +99,19 @@ export function filterRange(transactions: Transaction[], range: DateRange) {
   return transactions.filter(
     (tx) => tx.date >= range.start && tx.date <= range.end,
   );
+}
+
+/**
+ * Rentang sebelumnya dengan panjang hari yang sama, tepat sebelum `range`.
+ * Dipakai saat pengguna memilih tanggal kustom di halaman analitik.
+ */
+export function previousRange(range: DateRange): DateRange {
+  const start = parseDate(range.start);
+  const end = parseDate(range.end);
+  const length = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
+  const previousEnd = shiftDays(start, -1);
+  const previousStart = shiftDays(previousEnd, -(length - 1));
+  return { start: isoLocal(previousStart), end: isoLocal(previousEnd) };
 }
 
 export function filterPeriod(

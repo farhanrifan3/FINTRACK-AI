@@ -66,6 +66,7 @@ type DashboardContextValue = {
   addWallet: (input: WalletInput) => Promise<boolean>;
   updateWallet: (id: string, input: WalletInput) => Promise<boolean>;
   addBudget: (input: BudgetInput) => Promise<boolean>;
+  updateBudget: (id: string, input: { limit: number }) => Promise<boolean>;
   deleteBudget: (id: string) => Promise<void>;
   updateProfile: (input: {
     full_name: string;
@@ -392,6 +393,27 @@ export function DashboardProvider({
     [budgets, categories, notify, profile.id, supabase, transactions],
   );
 
+  const updateBudget = useCallback(
+    async (id: string, input: { limit: number }) => {
+      setBusy({ key: "budget", label: "Memperbarui anggaran..." });
+      const { error } = await supabase
+        .from("budgets")
+        .update({ limit_amount: Math.round(input.limit) })
+        .eq("id", id);
+      setBusy(null);
+      if (error) {
+        notify("error", `Gagal memperbarui anggaran: ${error.message}`);
+        return false;
+      }
+      setBudgets((current) =>
+        current.map((b) => (b.id === id ? { ...b, limit: Math.round(input.limit) } : b)),
+      );
+      notify("success", "Anggaran diperbarui.");
+      return true;
+    },
+    [notify, supabase],
+  );
+
   const deleteBudget = useCallback(
     async (id: string) => {
       setBusy({ key: "budget", label: "Menghapus anggaran..." });
@@ -695,6 +717,7 @@ export function DashboardProvider({
     addWallet,
     updateWallet,
     addBudget,
+    updateBudget,
     deleteBudget,
     updateProfile,
     signOut,

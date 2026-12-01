@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useDashboard } from "./context";
 import { EmptyState, money } from "./common";
 import { budgetUsage, currentPeriod, monthLabel } from "@/lib/dashboard";
+import type { Budget } from "@/lib/types";
 
 export default function BudgetsPage() {
-  const { budgets, categories, transactions, busy, addBudget, deleteBudget } =
+  const { budgets, categories, transactions, busy, addBudget, updateBudget, deleteBudget } =
     useDashboard();
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -32,26 +33,38 @@ export default function BudgetsPage() {
     (category) => !budgets.some((budget) => budget.category_id === category.id),
   );
 
-  const openForm = () => {
-    if (available.length === 0) {
-      return;
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const openForm = (budget?: Budget) => {
+    if (budget) {
+      setEditingId(budget.id);
+      setCategoryId(budget.category_id);
+      setLimit(budget.limit.toString());
+    } else {
+      setEditingId(null);
+      if (available.length === 0) return;
+      setCategoryId(available[0].id);
+      setLimit("");
     }
-    setCategoryId(available[0].id);
-    setLimit("");
     setShowForm(true);
+  };
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingId(null);
   };
 
   const submit = async () => {
     const amount = Number(limit);
     if (!categoryId || !Number.isFinite(amount) || amount <= 0) return;
     setSaving(true);
-    const saved = await addBudget({
-      category_id: categoryId,
-      limit: Math.round(amount),
-      period,
-    });
+
+    const saved = editingId
+      ? await updateBudget(editingId, { limit: Math.round(amount) })
+      : await addBudget({ category_id: categoryId, limit: Math.round(amount), period });
+
     setSaving(false);
-    if (saved) setShowForm(false);
+    if (saved) closeForm();
   };
 
   const remove = async (id: string, name: string) => {
@@ -70,7 +83,7 @@ export default function BudgetsPage() {
         <button
           type="button"
           className="btn btn-primary"
-          onClick={openForm}
+          onClick={() => openForm()}
           disabled={available.length === 0}
           title={
             available.length === 0
@@ -108,7 +121,7 @@ export default function BudgetsPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={openForm}
+                onClick={() => openForm()}
                 disabled={available.length === 0}
               >
                 <Plus size={15} /> Buat anggaran
@@ -128,6 +141,14 @@ export default function BudgetsPage() {
                     <h3>{budget.name}</h3>
                     <small>Anggaran bulanan</small>
                   </div>
+                  <button
+                    type="button"
+                    className="icon-btn small"
+                    title="Edit anggaran"
+                    onClick={() => openForm(budget)}
+                  >
+                    <Pencil size={15} />
+                  </button>
                   <button
                     type="button"
                     className="icon-btn small danger-icon"
@@ -167,10 +188,10 @@ export default function BudgetsPage() {
           <div className="modal">
             <div className="modal-head">
               <div>
-                <h2>Buat anggaran</h2>
+                <h2>{editingId ? "Edit anggaran" : "Buat anggaran"}</h2>
                 <p>Berlaku untuk {monthLabel(period)}.</p>
               </div>
-              <button type="button" className="icon-btn" onClick={() => setShowForm(false)}>
+              <button type="button" className="icon-btn" onClick={closeForm}>
                 <X size={19} />
               </button>
             </div>
@@ -180,8 +201,14 @@ export default function BudgetsPage() {
               <select
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
+                disabled={!!editingId}
               >
-                {available.map((category) => (
+                {editingId && (
+                  <option value={categoryId}>
+                    {budgets.find((b) => b.id === editingId)?.name || "Kategori"}
+                  </option>
+                )}
+                {!editingId && available.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
                   </option>
@@ -204,7 +231,7 @@ export default function BudgetsPage() {
             </p>
 
             <div className="modal-actions">
-              <button type="button" className="btn btn-outline" onClick={() => setShowForm(false)}>
+              <button type="button" className="btn btn-outline" onClick={closeForm}>
                 Batal
               </button>
               <button

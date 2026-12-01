@@ -39,7 +39,7 @@ Buka http://localhost:3000.
 NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 GEMINI_API_KEY=...
-GEMINI_MODEL=gemini-3.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 ### 2. Jalankan migrasi
@@ -61,6 +61,8 @@ Di **Authentication → Providers → Email**:
 ### 4. Gemini
 
 Buat API key di [Google AI Studio](https://aistudio.google.com/apikey). Key hanya dipakai di server (`app/api/chat` dan `app/api/ocr/parse`), tidak pernah dikirim ke browser.
+
+`gemini-3.5-flash-lite` dipakai sebagai model default karena lebih cepat dan stabil. Jika model yang diatur sedang sibuk atau melewati batas waktu, aplikasi otomatis mencoba model fallback agar AI Assistant tetap merespons.
 
 ## Struktur penting
 
